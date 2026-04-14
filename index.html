@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CAIAF 評量光譜實驗室 (Firebase 雲端連線版)</title>
+  
+  <style>
+    :root {
+      --bg-dark: #070B14;
+      --bg-panel: rgba(13, 22, 43, 0.75);
+      --border-light: rgba(0, 240, 255, 0.25);
+      --text: #E0F2FE;
+      --sub: #94A3B8;
+      --cyan: #00F0FF;
+      
+      /* 光譜選項色系 */
+      --optA: #00E5FF; /* Cyan */
+      --optB: #3B82F6; /* Blue */
+      --optC: #A855F7; /* Purple */
+      
+      --glow-A: 0 0 15px rgba(0, 229, 255, 0.4);
+      --glow-B: 0 0 15px rgba(59, 130, 246, 0.4);
+      --glow-C: 0 0 15px rgba(168, 85, 247, 0.4);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      color: var(--text);
+      background: var(--bg-dark);
+      min-height: 100vh;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 科技感背景網格 */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: 
+        linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+      background-size: 30px 30px;
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% -20%, rgba(0, 119, 255, 0.15), transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .screen {
+      display: none;
+      flex: 1;
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      animation: fadeIn 0.4s ease forwards;
+    }
+    .screen.active { display: flex; flex-direction: column; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* --- 實驗室面板風格 --- */
+    .glass-panel {
+      background: var(--bg-panel);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-light);
+      border-top: 1px solid rgba(0, 240, 255, 0.5);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 40px rgba(0,0,0,.6), inset 0 1px 10px rgba(0, 240, 255, 0.05);
+    }
+
+    h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: 1px; }
+    button {
+      border: none; cursor: pointer; font-family: inherit; border-radius: 12px;
+      transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); font-weight: 600;
+    }
+    button:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(0, 119, 255, 0.4));
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      padding: 16px 24px;
+      font-size: 18px;
+      box-shadow: inset 0 0 10px rgba(0, 240, 255, 0.2), 0 0 15px rgba(0, 240, 255, 0.1);
+      letter-spacing: 2px;
+    }
+    .btn-primary:hover { 
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.3), rgba(0, 119, 255, 0.6));
+      box-shadow: inset 0 0 15px rgba(0, 240, 255, 0.4), 0 0 25px rgba(0, 240, 255, 0.3);
+      text-shadow: 0 0 8px var(--cyan);
+    }
+
+    /* =========================================
+       入口選擇畫面 (Role Selection)
+       ========================================= */
+    #roleScreen { align-items: center; justify-content: center; padding: 20px; text-align: center; }
+    .role-container { max-width: 500px; width: 100%; position: relative; }
+    .role-container h1 { font-size: 36px; margin-bottom: 10px; color: var(--cyan); text-shadow: 0 0 10px rgba(0, 240, 255, 0.4); }
+    .role-container p { color: var(--sub); margin-bottom: 40px; line-height: 1.6; }
+    .role-btn {
+      display: flex; align-items: center; justify-content: center; gap: 12px;
+      width: 100%; padding: 24px; margin-bottom: 16px; font-size: 20px;
+      background: rgba(13, 22, 43, 0.8); border: 1px solid rgba(0, 240, 255, 0.3);
+      color: #fff; border-radius: 16px;
+    }
+    .role-btn:hover { background: rgba(0, 119, 255, 0.2); border-color: var(--cyan); box-shadow: var(--glow-A); }
+    .cloud-badge { display: inline-block; background: var(--cyan); color: #000; font-size: 12px; padding: 4px 12px; border-radius: 20px; margin-bottom: 16px; font-weight: bold; letter-spacing: 1px; box-shadow: 0 0 10px var(--cyan); }
+    .cloud-badge.offline { background: #F59E0B; box-shadow: 0 0 10px #F59E0B; }
+
+    /* =========================================
+       手機端視角 (Voter Terminal)
+       ========================================= */
+    #voterScreen { padding: 16px; max-width: 600px; margin: 0 auto; width: 100%; }
+    .voter-header { display: flex; justify-content: space-between; align-items: center; padding: 10px 0 20px; border-bottom: 1px dashed var(--border-light); margin-bottom: 20px;}
+    .voter-header span { background: rgba(0, 240, 255, 0.1); color: var(--cyan); padding: 6px 16px; border-radius: 20px; font-size: 14px; font-weight: bold; font-family: monospace; border: 1px solid rgba(0, 240, 255, 0.3); }
+    .back-btn { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.15); color: var(--text); padding: 6px 14px; border-radius: 12px; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+    
+    .voter-case-title { font-size: 24px; margin: 16px 0 12px; font-weight: 700; color: #fff; }
+    .voter-case-desc { color: var(--sub); font-size: 16px; line-height: 1.7; margin-bottom: 30px; }
+
+    /* 手機動態按鈕 */
+    .mobile-vote-btn {
+      width: 100%; padding: 20px; margin-bottom: 14px; font-size: 18px;
+      background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.1);
+      color: #fff; display: flex; align-items: flex-start; gap: 14px; text-align: left;
+      line-height: 1.4;
+    }
+    .mobile-vote-btn .opt-label { font-family: monospace; font-weight: 900; font-size: 20px; opacity: 0.8; }
+    
+    .mobile-vote-btn.optA { border-left: 4px solid var(--optA); }
+    .mobile-vote-btn.optB { border-left: 4px solid var(--optB); }
+    .mobile-vote-btn.optC { border-left: 4px solid var(--optC); }
+
+    .mobile-vote-btn.optA.selected { background: linear-gradient(90deg, rgba(0,229,255,0.2), transparent); border-color: var(--optA); box-shadow: var(--glow-A); }
+    .mobile-vote-btn.optB.selected { background: linear-gradient(90deg, rgba(59,130,246,0.2), transparent); border-color: var(--optB); box-shadow: var(--glow-B); }
+    .mobile-vote-btn.optC.selected { background: linear-gradient(90deg, rgba(168,85,247,0.2), transparent); border-color: var(--optC); box-shadow: var(--glow-C); }
+
+    .wait-message {
+      display: none; text-align: center; padding: 40px 20px;
+      background: rgba(0, 240, 255, 0.05); border-radius: 16px; margin-top: 20px;
+      border: 1px dashed rgba(0, 240, 255, 0.3);
+    }
+    .wait-message h3 { color: var(--cyan); font-size: 22px; margin-bottom: 10px; animation: blink 2s infinite; }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+    /* 手機宣判結果 */
+    .voter-verdict-area { display: none; margin-top: 10px; animation: fadeIn 0.4s ease; }
+    .verdict-seal {
+      width: 70px; height: 70px; margin: 0 auto 16px; border-radius: 50%;
+      border: 2px solid var(--cyan); display: grid; place-items: center;
+      color: var(--cyan); font-size: 28px;
+      background: radial-gradient(circle at 30% 30%, rgba(0, 240, 255, 0.2), transparent);
+      box-shadow: var(--glow-A); font-family: monospace;
+    }
+    .voter-verdict-result { font-size: 28px; font-weight: 900; text-align: center; margin-bottom: 8px; color: #fff; }
+    .voter-detail-box { background: rgba(255,255,255,.03); padding: 20px; border-radius: 16px; margin-bottom: 16px; border: 1px solid rgba(255,255,255,.08); }
+    .voter-detail-box h4 { color: var(--cyan); margin: 0 0 12px 0; font-size: 16px; letter-spacing: 1px;}
+    .voter-detail-box ul { margin: 0; padding-left: 20px; color: var(--sub); line-height: 1.7; font-size: 15px;}
+    .voter-detail-box li { margin-bottom: 8px; }
+
+    /* =========================================
+       投影端視角 (Host Dashboard)
+       ========================================= */
+    #hostScreen { padding: 24px; max-width: 1400px; margin: 0 auto; width: 100%; height: 100vh; display: flex; flex-direction: column; }
+    .host-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .host-header h1 { font-size: 30px; color: var(--cyan); letter-spacing: 3px; font-family: monospace; display: flex; align-items: center; gap: 20px;}
+    
+    .room-code-display {
+      background: rgba(255, 255, 255, 0.1); border: 2px dashed var(--cyan);
+      padding: 6px 16px; border-radius: 12px; font-size: 16px; color: #fff;
+      box-shadow: var(--glow-A); font-weight: normal; letter-spacing: 1px;
+    }
+
+    .host-controls { display: flex; gap: 12px; }
+    .ctrl-btn { background: rgba(255,255,255,.05); color: #fff; padding: 12px 20px; font-size: 15px; border: 1px solid rgba(255,255,255,.1); font-family: monospace; }
+    .ctrl-btn:hover { background: rgba(255,255,255,.15); }
+
+    .host-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; flex: 1; min-height: 0; }
+    
+    /* 左側案件資訊 */
+    .host-case-info { display: flex; flex-direction: column; gap: 20px; overflow-y: auto; padding-right: 10px; }
+    .host-case-title { font-size: 34px; color: #fff; font-weight: 800; }
+    .host-case-desc { font-size: 19px; line-height: 1.8; color: var(--sub); }
+    .quotes { display: grid; gap: 16px; margin-top: 10px; }
+    .quote { 
+      padding: 18px; background: rgba(0, 240, 255, 0.03); border-radius: 12px; 
+      border-left: 3px solid var(--cyan); font-size: 17px; line-height: 1.7;
+    }
+    .quote b { color: var(--cyan); display: inline-block; margin-bottom: 6px; font-size: 14px; letter-spacing: 1px; font-family: monospace; background: rgba(0,240,255,0.1); padding: 2px 8px; border-radius: 4px; }
+
+    /* 右側互動區 */
+    .host-interaction { display: flex; flex-direction: column; gap: 20px; }
+    .stats-panel { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+    .stats-title { font-size: 20px; color: var(--cyan); margin-bottom: 40px; text-align: center; letter-spacing: 2px; font-family: monospace; }
+    
+    .stat-row { margin-bottom: 32px; }
+    .stat-label-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .stat-text { font-size: 18px; font-weight: 600; flex: 1; margin-right: 16px; line-height: 1.4; color: #fff;}
+    .stat-count { font-size: 22px; font-family: monospace; font-weight: bold; }
+    
+    .stat-bar-bg { width: 100%; height: 16px; background: rgba(255,255,255,0.05); border-radius: 8px; overflow: hidden; border: 1px solid rgba(255,255,255,0.05); }
+    .stat-bar-fill { height: 100%; width: 0%; border-radius: 8px; transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    
+    .fill-optA { background: var(--optA); box-shadow: var(--glow-A); }
+    .fill-optB { background: var(--optB); box-shadow: var(--glow-B); }
+    .fill-optC { background: var(--optC); box-shadow: var(--glow-C); }
+    .color-optA { color: var(--optA); }
+    .color-optB { color: var(--optB); }
+    .color-optC { color: var(--optC); }
+
+    .verdict-action { margin-top: auto; padding-top: 20px; text-align: center; }
+    .btn-analyze { width: 100%; padding: 22px; font-size: 22px; letter-spacing: 2px; }
+
+    /* --- 光譜掃描特效 --- */
+    .analyzing-overlay {
+      position: fixed; inset: 0; background: rgba(7, 11, 20, 0.95);
+      display: none; align-items: center; justify-content: center; z-index: 100;
+      color: var(--cyan); font-size: 40px; font-family: monospace; letter-spacing: 8px;
+    }
+    .analyzing-overlay.play { display: flex; }
+    .scanner-line {
+      position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: var(--cyan); box-shadow: 0 0 20px var(--cyan), 0 0 40px var(--cyan);
+      animation: scan 1.2s ease-in-out infinite alternate;
+    }
+    @keyframes scan { 0% { top: 0; } 100% { top: 100%; } }
+
+    /* 法官宣判結果彈窗 (Host端) */
+    .verdict-overlay {
+      position: fixed; inset: 0; background: rgba(7, 11, 20, 0.85); backdrop-filter: blur(10px);
+      display: none; align-items: center; justify-content: center; z-index: 101;
+      animation: fadeIn 0.4s ease;
+    }
+    .verdict-overlay.show { display: flex; }
+    .verdict-card {
+      background: var(--bg-panel); border: 1px solid var(--cyan); border-radius: 20px;
+      padding: 40px; max-width: 900px; width: 90%; text-align: center; box-shadow: 0 30px 80px rgba(0,240,255,0.2);
+      position: relative; overflow: hidden;
+    }
+    .verdict-card::before { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 4px; background: var(--cyan); box-shadow: var(--glow-A); }
+    
+    .verdict-card h2 { font-size: 20px; color: var(--sub); margin-bottom: 16px; font-family: monospace; letter-spacing: 2px;}
+    .verdict-result { font-size: 42px; font-weight: 900; margin: 10px 0 10px; color: #fff;}
+    .verdict-level { font-size: 20px; color: var(--cyan); margin-bottom: 36px; display: inline-block; padding: 6px 16px; border-radius: 8px; background: rgba(0,240,255,0.1); }
+    
+    .verdict-details { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; text-align: left; margin-bottom: 36px;}
+    .detail-box { background: rgba(255,255,255,.02); padding: 24px; border-radius: 16px; border: 1px solid rgba(255,255,255,.05); }
+    .detail-box h4 { color: var(--cyan); margin: 0 0 16px 0; font-size: 18px; letter-spacing: 1px; }
+    .detail-box ul { margin: 0; padding-left: 20px; color: var(--sub); line-height: 1.8; font-size: 16px;}
+    
+    /* RWD for Host Screen */
+    @media (max-width: 1024px) {
+      .host-grid { grid-template-columns: 1fr; overflow-y: auto; }
+      #hostScreen { height: auto; min-height: 100vh; }
+      .verdict-details { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 入口選擇畫面 -->
+  <div id="roleScreen" class="screen active">
+    <div class="role-container">
+      <div class="cloud-badge" id="envBadge">SYS.ONLINE // 雲端即時連線中</div>
+      <h1>CAIAF 光譜實驗室</h1>
+      <p>請選擇您的終端設備，開啟對應的介面模式。</p>
+      
+      <button class="role-btn" onclick="initApp('host')">
+        💻 啟動全息主控台 (演講者投影)
+      </button>
+      <button class="role-btn" onclick="initApp('voter')">
+        📱 連線專屬評估終端 (現場顧問群)
+      </button>
+    </div>
+  </div>
+
+  <!-- 手機端畫面 (觀眾終端) -->
+  <div id="voterScreen" class="screen">
+    <div class="voter-header">
+      <button class="back-btn" onclick="goHome()">🏠 登出</button>
+      <span id="voterCaseMeta">載入中...</span>
+    </div>
+    
+    <!-- 案件與投票區 -->
+    <div id="voterCaseContent">
+      <div class="voter-case-title" id="voterTitle">載入中...</div>
+      <div class="voter-case-desc" id="voterDesc"></div>
+
+      <div id="voterOptions">
+        <!-- JS 動態生成選項 -->
+      </div>
+
+      <div class="wait-message" id="waitMessage">
+        <h3>📡 數據已傳輸</h3>
+        <p>資料分析中...<br>請抬頭觀看主控台大螢幕解鎖結果。</p>
+      </div>
+    </div>
+
+    <!-- 宣判結果區 -->
+    <div class="voter-verdict-area" id="voterVerdictArea">
+      <div class="verdict-seal">✓</div>
+      <h3 style="text-align:center; color: var(--sub); margin-bottom: 10px; font-family: monospace;">CAIAF 光譜分析結果</h3>
+      <div class="voter-verdict-result" id="voterVerdictResult">...</div>
+      <div style="text-align:center; color: var(--cyan); margin-bottom: 24px; font-weight: bold; background: rgba(0,240,255,0.1); display: inline-block; padding: 4px 12px; border-radius: 6px; margin: 0 auto 24px; display: table;" id="voterVerdictLevel">...</div>
+      
+      <div class="voter-detail-box">
+        <h4>⚠️ 核心反思與風險</h4>
+        <ul id="voterRisks"></ul>
+      </div>
+      <div class="voter-detail-box">
+        <h4>💡 CAIAF 教師建議</h4>
+        <ul id="voterTeacher"></ul>
+      </div>
+      
+      <div style="text-align:center; color:var(--sub); margin-top: 20px; font-size: 13px; font-family: monospace;">
+        > 等待主控台載入下一個樣本...
+      </div>
+    </div>
+  </div>
+
+  <!-- 投影端畫面 (主控台) -->
+  <div id="hostScreen" class="screen">
+    <div class="host-header">
+      <h1>CAIAF_SPECTRUM <span class="room-code-display" id="hostModeStatus">連線模式：雲端同步</span></h1>
+      <div class="host-controls">
+        <button class="ctrl-btn" onclick="goHome()">[返回首頁]</button>
+        <button class="ctrl-btn" onclick="prevCase()">[< 上一筆]</button>
+        <button class="ctrl-btn" onclick="nextCase()">[下一筆 >]</button>
+      </div>
+    </div>
+
+    <div class="host-grid">
+      <!-- 左側：觀測樣本 -->
+      <div class="host-case-info glass-panel">
+        <div style="color: var(--cyan); font-family: monospace; letter-spacing: 1px; margin-bottom: 10px;" id="hostCaseMeta">載入中...</div>
+        <div class="host-case-title" id="hostTitle">載入中...</div>
+        <div class="host-case-desc" id="hostDesc"></div>
+        <div class="quotes" id="hostQuotes"></div>
+      </div>
+
+      <!-- 右側：共識矩陣 -->
+      <div class="host-interaction glass-panel">
+        <div class="stats-panel">
+          <div class="stats-title">📡 現場顧問群決策分佈</div>
+          <div id="hostStatsArea">
+            <!-- JS 動態生成統計條 -->
+          </div>
+        </div>
+
+        <div class="verdict-action">
+          <button class="btn-primary btn-analyze" onclick="announceVerdict()">⚡ 啟動 CAIAF 框架分析</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 掃描特效 (Host) -->
+  <div class="analyzing-overlay" id="analyzingOverlay">
+    <div class="scanner-line"></div>
+    ANALYZING...
+  </div>
+
+  <!-- 結果彈窗 (Host) -->
+  <div class="verdict-overlay" id="verdictOverlay">
+    <div class="verdict-card">
+      <h2>>> CAIAF FRAMEWORK ANALYSIS RESULT</h2>
+      <div class="verdict-result" id="modalVerdictResult">...</div>
+      <div class="verdict-level" id="modalVerdictLevel">...</div>
+      
+      <div class="verdict-details">
+        <div class="detail-box">
+          <h4>⚠️ 核心反思與風險</h4>
+          <ul id="modalRisks"></ul>
+        </div>
+        <div class="detail-box">
+          <h4>💡 CAIAF 教師建議</h4>
+          <ul id="modalTeacher"></ul>
+        </div>
+      </div>
+      
+      <button class="btn-primary" onclick="closeVerdictAndNext()">關閉並載入下一個樣本</button>
+    </div>
+  </div>
+
+  <!-- Firebase 模組 -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // 🏆 6 大觀測樣本
+    const cases = [
+      {
+        title: "觀測樣本 01：信任危機 (AI 偵測軟體的迷思)",
+        desc: "一位認真的國際學生提交了出色的期末報告。但老師用「AI 偵測軟體」一掃，顯示「80% 為 AI 生成」。學生崩潰哭訴自己只用了 Grammarly 檢查文法，絕對沒用 ChatGPT 代寫。",
+        quotes: [
+          ["學生終端", "我真的只有檢查文法，為什麼軟體說我作弊？這不公平！"],
+          ["教師日誌", "偵測軟體都顯示 80% 了，身為老師我能不相信系統嗎？"],
+          ["CAIAF 系統提示", "請考量 Section 2.3 中關於 AI 偵測軟體的技術限制與偽陽性問題。"]
+        ],
+        options: [
+          { id: "optA", label: "A", text: "相信偵測軟體，直接給零分 (傳統防堵派)" },
+          { id: "optB", label: "B", text: "退回報告，要求課堂上手寫重作 (勞民傷財)" },
+          { id: "optC", label: "C", text: "放棄依賴軟體，請學生口頭答辯 (CAIAF 導向)" }
+        ],
+        verdict: "應放棄過度依賴 AI 偵測軟體",
+        level: "核心概念：評量設計的典範轉移",
+        risks: [
+          "論文指出 AI 偵測工具準確率極低（有時僅 22%），這並非可靠的判定依據。",
+          "這些工具對「非母語人士」有嚴重的偏見與偽陽性風險，會造成教育不公。",
+          "富裕學生可購買更高級的 AI 來規避偵測，加劇了階級落差。"
+        ],
+        teacher: [
+          "停止依賴黑箱演算法來判定學生的誠信與努力。",
+          "評量應轉向「過程導向」，例如要求學生繳交草稿、口頭答辯寫作思路。"
+        ]
+      },
+      {
+        title: "觀測樣本 02：時空錯位 (教育階段的差異標準)",
+        desc: "學生將老師指定的長篇閱讀材料丟給 AI，指令是：「幫我總結出這篇文章的三個重點與大綱」。學生隨後根據這個 AI 給的大綱，順利完成了自己的作業。",
+        quotes: [
+          ["學生終端", "AI 幫我抓出重點架構，我才能更快、更有邏輯地完成內文撰寫。"],
+          ["教師日誌", "他的確有自己寫內文，但文章最核心的『重點』是 AI 抓出來的。"],
+          ["CAIAF 系統提示", "請思考：如果這個學生是『國小三年級』正在學閱讀測驗呢？"]
+        ],
+        options: [
+          { id: "optA", label: "A", text: "Level 2 (協助發想與架構，可接受)" },
+          { id: "optB", label: "B", text: "Level 4 (完成特定任務，後續由人類評估)" },
+          { id: "optC", label: "C", text: "Level 5 (全面 AI 融合，屬於高階運用)" }
+        ],
+        verdict: "判定基準取決於「教育階段 (Educational Level)」",
+        level: "核心概念：K-12 與 高等教育標準大不同",
+        risks: [
+          "同一個 AI 輔助行為，對研究生而言可能是高效的 Level 4 甚至 Level 5。",
+          "但對『國小生』而言，這破壞了「教學對準（Pedagogical Alignment）」，因為國小階段的核心目標正是「訓練歸納重點的能力」。"
+        ],
+        teacher: [
+          "論文 Section 4.3 強調，絕不能用同一套標準規範所有年齡層。",
+          "低年級應限制在 Level 1-2 以確保基礎認知發展；高等教育則應鼓勵 Level 4-5 以銜接職場。"
+        ]
+      },
+      {
+        title: "觀測樣本 03：看不見的危險 (守護五大道德原則)",
+        desc: "某高中老師為了節省期末處理文書的時間，將全班 40 位學生的「真實姓名、歷年成績與輔導紀錄」全部貼到免費版的 ChatGPT，請 AI 快速生成每個學生的期末評語。",
+        quotes: [
+          ["教師日誌", "這樣寫評語超快！而且語氣溫和，每一篇看起來都很專業。"],
+          ["家長回饋", "等等...我小孩的敏感輔導紀錄被傳給外面的 AI 科技公司了嗎？"],
+          ["CAIAF 系統提示", "AI 評量框架不僅僅約束學生作弊，同時也約束教育者的行為。"]
+        ],
+        options: [
+          { id: "optA", label: "A", text: "嚴重違反「透明性 (Transparency)」" },
+          { id: "optB", label: "B", text: "嚴重違反「責任歸屬 (Accountability)」" },
+          { id: "optC", label: "C", text: "嚴重違反「隱私與資料保護 (Privacy)」" }
+        ],
+        verdict: "嚴重違反「隱私與資料保護」",
+        level: "核心概念：教育者的 AI 倫理底線",
+        risks: [
+          "將學生可識別個資與敏感紀錄上傳至公共 AI 平台，資料會被用於訓練模型，造成嚴重外洩。",
+          "教育現場往往過度關注學生的「作弊」，卻忽略了教師使用 AI 時的倫理盲區。"
+        ],
+        teacher: [
+          "論文 Section 4.1 點出五大道德原則，『隱私保護』是不可逾越的紅線。",
+          "教師若需使用 AI，必須先對資料進行「去識別化 (De-identification)」，或使用校方核准的封閉環境。"
+        ]
+      },
+      {
+        title: "觀測樣本 04：未來的模樣 (光譜的無限延伸)",
+        desc: "學生戴著智慧眼鏡寫程式作業，AI 系統透過視覺與語音不斷即時提示：「你這裡少了一個分號」、「這個演算法效能太差，試試看這個寫法」。學生隨時與 AI 對話並完成作業。",
+        quotes: [
+          ["學生終端", "這系統就像我的私人專屬助教，24 小時隨時陪我 debug！"],
+          ["教師日誌", "這到底算是他寫的，還是 AI 寫的？這已經超越單純的『輔助』了。"],
+          ["CAIAF 系統提示", "科技正朝向即時、個人化的互動發展，這超出了最初的 5 級量表。"]
+        ],
+        options: [
+          { id: "optA", label: "A", text: "Level 4 (人機協作完成特定任務)" },
+          { id: "optB", label: "B", text: "Level 5 (全面融合輔助)" },
+          { id: "optC", label: "C", text: "Level 6 (全新層級：即時互動與個人助理)" }
+        ],
+        verdict: "Level 6 (Advanced AI Integration)",
+        level: "核心概念：框架的未來擴展性 (Placeholders)",
+        risks: [
+          "科技進步太快，若評量框架是死板的，很快就會被淘汰。",
+          "作者特別在 CAIAF 框架中新增了 Level 6，並預留了未來的「擴充空間 (Placeholders)」。"
+        ],
+        teacher: [
+          "面對即時互動 AI，傳統評分已無意義。評量重點應放在學生是否能「理解並批判」AI 給出的即時建議。",
+          "教育框架必須像光譜一樣具備彈性，才能適應未來虛擬實境或腦機介面的出現。"
+        ]
+      },
+      {
+        title: "觀測樣本 05：裝備差異的戰場 (免費與付費的階級)",
+        desc: "老師出了一份複雜的數據分析報告，宣佈「全面開放使用 AI」。學生 A 使用免費版 AI，得到錯誤架構拿到 C；學生 B 每月花 20 美金訂閱最高級付費版 AI，輕鬆畫出精美圖表拿到 A+。",
+        quotes: [
+          ["學生終端 A", "免費版一直斷線還亂回答，我根本沒辦法像他那樣做圖。"],
+          ["教師日誌", "學生 B 的報告無可挑剔，但這真的是他『本人』的實力嗎？"],
+          ["CAIAF 系統提示", "當成績與『購買高級 AI 的財力』掛鉤時，我們評量的是什麼？"]
+        ],
+        options: [
+          { id: "optA", label: "A", text: "破壞了學生的「責任歸屬」" },
+          { id: "optB", label: "B", text: "剝奪了低收入學生的「公平與包容」" },
+          { id: "optC", label: "C", text: "偏離了「教學對準」" }
+        ],
+        verdict: "嚴重違反「公平與包容 (Equity)」",
+        level: "核心概念：資源落差造成的評量失效",
+        risks: [
+          "全面開放 AI 看似開明，但若未提供統一工具，將導致嚴重的「裝備競賽」。",
+          "評量結果將反映出家庭的社經地位與財力，而非學生真正的學科能力。"
+        ],
+        teacher: [
+          "論文強調「公平與包容 (Equity and Inclusivity)」是五大道德原則之一。",
+          "教師若開放 AI，應確保所有學生都有平等存取同等 AI 工具的管道（例如由校方統一提供授權）。"
+        ]
+      },
+      {
+        title: "觀測樣本 06：誰才是真正的作者？ (潤飾與代寫的界線)",
+        desc: "學生熬夜寫出觀點極佳但文法普通的草稿，請 AI「幫忙潤飾文法」。結果 AI 不只修文法，還替換了大量高級詞彙，讀起來像資深學者。學生直接交出最終版，心想：「反正點子都是我的，不用特別標註吧？」",
+        quotes: [
+          ["學生終端", "這篇文章的靈魂是我的！AI 只是幫我化了個妝而已。"],
+          ["教師日誌", "這用詞太深奧了，我該怎麼知道原本的草稿長怎樣？"],
+          ["CAIAF 系統提示", "參考 CAIAF 框架中對於 Level 3 (AI-Assisted Editing) 的具體規範。"]
+        ],
+        options: [
+          { id: "optA", label: "A", text: "學生應將 AI 視為「共同作者」掛名" },
+          { id: "optB", label: "B", text: "學生應在附錄提供「無 AI 參與的原始草稿」" },
+          { id: "optC", label: "C", text: "學生應將 AI 潤飾的句子全部用引號框起" }
+        ],
+        verdict: "應在附錄提供原始草稿 (Level 3 規範)",
+        level: "核心概念：Level 3 具體實作與透明性",
+        risks: [
+          "缺乏「透明性 (Transparency)」，教師無法評估學生真實的寫作能力與進步幅度。",
+          "過度潤飾會模糊「學生原創」與「機器生成」的界線，引發學術誠信爭議。"
+        ],
+        teacher: [
+          "論文在 Level 3 (AI-Assisted Editing) 明確規範：允許 AI 潤飾以提升品質，但「必須在附錄提供無 AI 參與的原始草稿」。",
+          "這項具體規範能有效解決目前校園中最常見的「我只是拿來改文法」的爭議。"
+        ]
+      }
+    ];
+
+    // --- 系統狀態與 Firebase 變數 ---
+    let currentRole = null;
+    let currentCaseIndex = 0;
+    
+    let app, auth, db, appId, userId;
+    let isFirebaseReady = false;
+    let unsubState = null;
+    let unsubVotes = null;
+    let mockInterval = null;
+
+    // --- 防呆與 Canvas 預覽備用模式 (Local BroadcastFallback) ---
+    // 如果您尚未設定 __firebase_config，系統會自動使用本地廣播讓您在右側順利測試
+    let useLocalMode = false;
+    const localChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('caiaf_sync_channel') : null;
+    let myVoterId = 'voter_' + Math.random().toString(36).substr(2, 9);
+
+    // 掛載全域方法給 HTML 呼叫
+    window.initApp = initApp;
+    window.goHome = goHome;
+    window.submitVote = submitVote;
+    window.prevCase = prevCase;
+    window.nextCase = nextCase;
+    window.announceVerdict = announceVerdict;
+    window.closeVerdictAndNext = closeVerdictAndNext;
+
+    // --- 1. 初始化 Firebase ---
+    try {
+      // ⚠️ 如果您要在 Netlify 部署，請將下方的 firebaseConfig 替換為您的真實設定！
+      const firebaseConfig = typeof __firebase_config !== 'undefined' && __firebase_config ? JSON.parse(__firebase_config) : {};
+      appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'caiaf-lab-app';
+      
+      if (Object.keys(firebaseConfig).length > 0) {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+      } else {
+        throw new Error("No Firebase config provided.");
+      }
+    } catch (e) {
+      useLocalMode = true;
+      document.getElementById('envBadge').innerText = "LOCAL // 預覽本地廣播模式";
+      document.getElementById('envBadge').classList.add('offline');
+      console.log("Firebase 尚未設定或在預覽環境中受限，已自動啟動「本地廣播模式」以確保預覽順暢。上傳至 Netlify 並填寫金鑰後即可啟用真實雲端功能。");
+    }
+
+    // --- 2. 身份驗證 (Auth) ---
+    async function setupAuth() {
+      if (!auth) return;
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (error) {
+        console.error("Auth error:", error);
+      }
+    }
+
+    if (auth) {
+      setupAuth();
+      onAuthStateChanged(auth, (user) => {
+        if (user) {
+          userId = user.uid;
+          isFirebaseReady = true;
+          if (currentRole === 'voter') startVoterListener();
+          if (currentRole === 'host') startHostListener();
+        }
+      });
+    }
+
+    function switchScreen(screenId) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(screenId).classList.add('active');
+    }
+
+    function initApp(role) {
+      currentRole = role;
+      if (role === 'voter') {
+        switchScreen('voterScreen');
+        if (isFirebaseReady) startVoterListener();
+        else if (useLocalMode) startLocalVoter();
+        else loadVoterCase(); 
+      } else if (role === 'host') {
+        switchScreen('hostScreen');
+        if (useLocalMode) {
+            document.getElementById('hostModeStatus').innerText = "連線模式：本地預覽";
+            document.getElementById('hostModeStatus').style.borderColor = "#F59E0B";
+            document.getElementById('hostModeStatus').style.color = "#F59E0B";
+        }
+        loadHostCase();
+        if (isFirebaseReady) {
+          setHostState(currentCaseIndex, 'voting');
+          startHostListener();
+        } else if (useLocalMode) {
+          startLocalHost();
+        }
+      }
+    }
+
+    function goHome() {
+      currentRole = null;
+      if (unsubState) unsubState();
+      if (unsubVotes) unsubVotes();
+      if (mockInterval) clearInterval(mockInterval);
+      switchScreen('roleScreen');
+    }
+
+    async function setHostState(index, status) {
+      if (useLocalMode && localChannel) {
+          localChannel.postMessage({ action: 'sync', index: index, status: status });
+          return;
+      }
+      if (!isFirebaseReady) return;
+      const stateRef = doc(db, 'artifacts', appId, 'public', 'data', 'state', 'host');
+      await setDoc(stateRef, { currentCaseIndex: index, status: status }, { merge: true });
+    }
+
+    // =========================================
+    //   手機端邏輯 (Voter Terminal)
+    // =========================================
+    function startVoterListener() {
+      if (!isFirebaseReady) return;
+      const stateRef = doc(db, 'artifacts', appId, 'public', 'data', 'state', 'host');
+      unsubState = onSnapshot(stateRef, (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          if (data.currentCaseIndex !== undefined && data.currentCaseIndex !== currentCaseIndex) {
+            currentCaseIndex = data.currentCaseIndex;
+            loadVoterCase();
+          } else if (data.status === 'voting' && document.getElementById('voterVerdictArea').style.display === 'block') {
+            loadVoterCase();
+          }
+          if (data.status === 'verdict') {
+            showVoterVerdict();
+          }
+        }
+      }, (error) => console.error("Voter Listen Error:", error));
+    }
+
+    function startLocalVoter() {
+      if(!localChannel) return;
+      localChannel.postMessage({ action: 'join' }); // 告訴 host 我來了
+      localChannel.onmessage = (event) => {
+          const data = event.data;
+          if (data.action === 'sync' || data.action === 'load_case') {
+              currentCaseIndex = data.index;
+              loadVoterCase();
+              if (data.status === 'verdict') showVoterVerdict();
+          } else if (data.action === 'announce_verdict') {
+              if (data.index === currentCaseIndex) showVoterVerdict();
+          }
+      };
+      loadVoterCase();
+    }
+
+    function loadVoterCase() {
+      const c = cases[currentCaseIndex];
+      document.getElementById('voterCaseMeta').innerText = `SAMPLE_${String(currentCaseIndex + 1).padStart(2, '0')} // ${cases.length}`;
+      document.getElementById('voterTitle').innerText = c.title;
+      document.getElementById('voterDesc').innerText = c.desc;
+      
+      const optsHtml = c.options.map(opt => `
+        <button class="mobile-vote-btn ${opt.id}" onclick="submitVote('${opt.id}', this)">
+          <span class="opt-label">[${opt.label}]</span> <span style="flex:1;">${opt.text}</span>
+        </button>
+      `).join('');
+      document.getElementById('voterOptions').innerHTML = optsHtml;
+
+      document.getElementById('voterCaseContent').style.display = 'block';
+      document.getElementById('voterOptions').style.display = 'block';
+      document.getElementById('waitMessage').style.display = 'none';
+      document.getElementById('voterVerdictArea').style.display = 'none';
+    }
+
+    async function submitVote(type, btnElem) {
+      document.querySelectorAll('.mobile-vote-btn').forEach(b => b.classList.remove('selected'));
+      btnElem.classList.add('selected');
+      
+      setTimeout(() => {
+        document.getElementById('voterOptions').style.display = 'none';
+        document.getElementById('waitMessage').style.display = 'block';
+      }, 300);
+
+      if (useLocalMode && localChannel) {
+          localChannel.postMessage({ action: 'vote', index: currentCaseIndex, vote: type, voterId: myVoterId });
+          return;
+      }
+
+      if (!isFirebaseReady) return;
+      const voteRef = doc(db, 'artifacts', appId, 'public', 'data', 'votes', `${userId}_${currentCaseIndex}`);
+      await setDoc(voteRef, { caseIndex: currentCaseIndex, vote: type, timestamp: Date.now() });
+    }
+
+    function showVoterVerdict() {
+      const c = cases[currentCaseIndex];
+      document.getElementById('voterCaseContent').style.display = 'none';
+      
+      document.getElementById('voterVerdictResult').innerText = c.verdict;
+      document.getElementById('voterVerdictLevel').innerText = c.level;
+      document.getElementById('voterRisks').innerHTML = c.risks.map(r => `<li>${r}</li>`).join('');
+      document.getElementById('voterTeacher').innerHTML = c.teacher.map(t => `<li>${t}</li>`).join('');
+
+      document.getElementById('voterVerdictArea').style.display = 'block';
+    }
+
+    // =========================================
+    //   投影端邏輯 (Host Dashboard)
+    // =========================================
+    let localVotes = { optA: 0, optB: 0, optC: 0 };
+    let localVotedPeers = new Set();
+
+    function startHostListener() {
+      if (!isFirebaseReady) return;
+      const votesRef = collection(db, 'artifacts', appId, 'public', 'data', 'votes');
+      
+      unsubVotes = onSnapshot(votesRef, (snapshot) => {
+        let counts = { optA: 0, optB: 0, optC: 0 };
+        snapshot.forEach(docSnap => {
+          const data = docSnap.data();
+          if (data.caseIndex === currentCaseIndex && counts[data.vote] !== undefined) {
+            counts[data.vote]++;
+          }
+        });
+        updateStatsUI(counts.optA, counts.optB, counts.optC);
+      }, (error) => console.error("Host Listen Error:", error));
+    }
+
+    function startLocalHost() {
+        if(!localChannel) return;
+        localChannel.onmessage = (event) => {
+            const data = event.data;
+            if (data.action === 'vote' && data.index === currentCaseIndex) {
+                if (!localVotedPeers.has(data.voterId)) {
+                    localVotedPeers.add(data.voterId);
+                    localVotes[data.vote]++;
+                    updateStatsUI(localVotes.optA, localVotes.optB, localVotes.optC);
+                }
+            }
+            if (data.action === 'join') {
+                localChannel.postMessage({ action: 'sync', index: currentCaseIndex, status: 'voting' });
+            }
+        };
+    }
+
+    function loadHostCase() {
+      const c = cases[currentCaseIndex];
+      document.getElementById('hostCaseMeta').innerText = `SAMPLE_${String(currentCaseIndex + 1).padStart(2, '0')} // ${cases.length}`;
+      document.getElementById('hostTitle').innerText = c.title;
+      document.getElementById('hostDesc').innerText = c.desc;
+      
+      document.getElementById('hostQuotes').innerHTML = c.quotes.map(q => `
+        <div class="quote"><b>[${q[0]}]</b> ${q[1]}</div>
+      `).join('');
+
+      const statsHtml = c.options.map(opt => `
+        <div class="stat-row">
+          <div class="stat-label-row">
+            <span class="stat-text color-${opt.id}">[${opt.label}] ${opt.text}</span>
+            <span class="stat-count color-${opt.id}" id="stat-${opt.id}-count">0 票</span>
+          </div>
+          <div class="stat-bar-bg"><div class="stat-bar-fill fill-${opt.id}" id="stat-${opt.id}-bar"></div></div>
+        </div>
+      `).join('');
+      document.getElementById('hostStatsArea').innerHTML = statsHtml;
+
+      localVotes = { optA: 0, optB: 0, optC: 0 };
+      localVotedPeers.clear();
+      updateStatsUI(0, 0, 0);
+
+      // 如果是預覽模式，給一點假資料增加視覺效果
+      if (useLocalMode) {
+        startMockVoting();
+      }
+    }
+
+    function prevCase() {
+      if(currentCaseIndex > 0) { 
+        currentCaseIndex--; 
+        loadHostCase();
+        setHostState(currentCaseIndex, 'voting');
+      }
+    }
+    
+    function nextCase() {
+      if(currentCaseIndex < cases.length - 1) { 
+        currentCaseIndex++; 
+        loadHostCase();
+        setHostState(currentCaseIndex, 'voting');
+      }
+    }
+
+    function startMockVoting() {
+      if(mockInterval) clearInterval(mockInterval);
+      let mCounts = { optA:0, optB:0, optC:0 };
+      mockInterval = setInterval(() => {
+        const r = Math.random();
+        if (r < 0.4) mCounts.optA++; else if (r < 0.7) mCounts.optB++; else mCounts.optC++;
+        updateStatsUI(mCounts.optA, mCounts.optB, mCounts.optC);
+        if(mCounts.optA + mCounts.optB + mCounts.optC > 80) clearInterval(mockInterval);
+      }, 500); 
+    }
+
+    function updateStatsUI(valA, valB, valC) {
+      const total = (valA + valB + valC) || 1; 
+      const pA = (valA / total) * 100;
+      const pB = (valB / total) * 100;
+      const pC = (valC / total) * 100;
+
+      const elA_c = document.getElementById('stat-optA-count'); if(elA_c) elA_c.innerText = `${valA} 票`;
+      const elB_c = document.getElementById('stat-optB-count'); if(elB_c) elB_c.innerText = `${valB} 票`;
+      const elC_c = document.getElementById('stat-optC-count'); if(elC_c) elC_c.innerText = `${valC} 票`;
+
+      const elA_b = document.getElementById('stat-optA-bar'); if(elA_b) elA_b.style.width = `${pA}%`;
+      const elB_b = document.getElementById('stat-optB-bar'); if(elB_b) elB_b.style.width = `${pB}%`;
+      const elC_b = document.getElementById('stat-optC-bar'); if(elC_b) elC_b.style.width = `${pC}%`;
+    }
+
+    function announceVerdict() {
+      if(mockInterval) clearInterval(mockInterval); 
+      
+      const overlay = document.getElementById('analyzingOverlay');
+      overlay.classList.add('play');
+      
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.setValueAtTime(800, ctx.currentTime);
+        osc.frequency.linearRampToValueAtTime(1200, ctx.currentTime + 0.8);
+        const gain = ctx.createGain(); gain.gain.setValueAtTime(0.05, ctx.currentTime); gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.8);
+        osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.8);
+        
+        setTimeout(() => {
+          const osc2 = ctx.createOscillator(); osc2.type = 'square'; osc2.frequency.setValueAtTime(100, ctx.currentTime);
+          osc2.frequency.exponentialRampToValueAtTime(30, ctx.currentTime + 0.3);
+          const gain2 = ctx.createGain(); gain2.gain.setValueAtTime(0.2, ctx.currentTime); gain2.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+          osc2.connect(gain2); gain2.connect(ctx.destination); osc2.start(); osc2.stop(ctx.currentTime + 0.3);
+        }, 1200);
+      } catch(e) {}
+
+      setTimeout(() => {
+        overlay.classList.remove('play');
+        const c = cases[currentCaseIndex];
+        
+        document.getElementById('modalVerdictResult').innerText = c.verdict;
+        document.getElementById('modalVerdictLevel').innerText = c.level;
+        document.getElementById('modalRisks').innerHTML = c.risks.map(r => `<li>${r}</li>`).join('');
+        document.getElementById('modalTeacher').innerHTML = c.teacher.map(t => `<li>${t}</li>`).join('');
+
+        document.getElementById('verdictOverlay').classList.add('show');
+
+        // 同步通知手機解鎖
+        setHostState(currentCaseIndex, 'verdict');
+      }, 1200);
+    }
+
+    function closeVerdictAndNext() {
+      document.getElementById('verdictOverlay').classList.remove('show');
+      nextCase();
+    }
+  </script>
+</body>
+</html>
